@@ -16,6 +16,7 @@ from .app_res import admin_context, append_ckan_resource_to_active_dataset
 from .util import check_md5, make_id
 
 
+DATACITE_BASE = "https://api.datacite.org/dois"
 FIGSHARE_BASE = "https://api.figshare.com/v2"
 FIGSHARE_ORG = "figshare-import"
 
@@ -198,6 +199,27 @@ def import_dataset(doi):
     print("Done.")
 
 
+def get_license_name(figs):
+    """Return the figshare license name of a figshare dataset
+
+    The figshare API may return an empty license (all values `None`,
+    observed in December 2026). In this case, the license is taken from
+    the DOI metadata at DataCite, where only CC0 is recognized.
+    """
+    name = (figs.get("license") or {}).get("name")
+    if not name:
+        req = requests.get(f"{DATACITE_BASE}/{figs['doi']}", timeout=60)
+        if not req.ok:
+            raise ConnectionError(
+                f"Error accessing DataCite for {figs['doi']}: {req.reason}")
+        attrs = req.json()["data"]["attributes"]
+        spdx = [r.get("rightsIdentifier", "").lower()
+                for r in attrs.get("rightsList", [])]
+        if "cc0-1.0" in spdx:
+            name = "CC0"
+    return name
+
+
 def map_figshare_to_dcor(figs):
     """Convert figshare metadata to DCOR/CKAN metadata"""
     dcor = {}
@@ -210,7 +232,7 @@ def map_figshare_to_dcor(figs):
         else:
             reflist.append(f"doi:{item}")
     dcor["references"] = ", ".join(reflist)
-    if figs["license"]["name"] == "CC0":
+    if get_license_name(figs) == "CC0":
         dcor["license_id"] = "CC0-1.0"
     else:
         raise ValueError(f"Unknown license: {figs['license']}")

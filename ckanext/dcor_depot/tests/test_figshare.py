@@ -69,6 +69,44 @@ def test_map_figshare_to_dcor_unknown_license():
         figshare.map_figshare_to_dcor(make_figshare_dict("CC-BY"))
 
 
+def make_datacite_response(spdx):
+    resp = mock.MagicMock()
+    resp.ok = True
+    resp.json.return_value = {"data": {"attributes": {"rightsList": [
+        {"rights": "some license", "rightsIdentifier": spdx,
+         "rightsIdentifierScheme": "SPDX"}]}}}
+    return resp
+
+
+@mock.patch("ckanext.dcor_depot.figshare.requests.get",
+            return_value=make_datacite_response("cc0-1.0"))
+def test_map_figshare_to_dcor_empty_license_from_datacite(get_mock):
+    """figshare may return an empty license; use DataCite instead"""
+    figs = make_figshare_dict()
+    figs["license"] = {"value": None, "name": None, "url": None}
+    dcor = figshare.map_figshare_to_dcor(figs)
+    assert dcor["license_id"] == "CC0-1.0"
+    get_mock.assert_called_once()
+    assert get_mock.call_args.args[0] == \
+        "https://api.datacite.org/dois/10.6084/m9.figshare.7771184.v2"
+
+
+@mock.patch("ckanext.dcor_depot.figshare.requests.get",
+            return_value=make_datacite_response("cc-by-4.0"))
+def test_map_figshare_to_dcor_empty_license_datacite_unknown(get_mock):
+    figs = make_figshare_dict()
+    figs["license"] = {"value": None, "name": None, "url": None}
+    with pytest.raises(ValueError, match="Unknown license"):
+        figshare.map_figshare_to_dcor(figs)
+
+
+@mock.patch("ckanext.dcor_depot.figshare.requests.get")
+def test_map_figshare_to_dcor_license_no_datacite_request(get_mock):
+    """DataCite is only contacted if figshare returns no license"""
+    figshare.map_figshare_to_dcor(make_figshare_dict())
+    get_mock.assert_not_called()
+
+
 def mock_urlopen(request):
     """Return the figshare API response for a request"""
     resp = io.BytesIO(json.dumps(make_figshare_dict()).encode("utf-8"))
