@@ -54,3 +54,9 @@ version_scheme = "post-release"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["ckanext.dcor_depot*"]
+
+[tool.pytest.ini_options]
+# `ckanext` is an implicit namespace package (PEP 420). Without this,
+# pytest imports the tests as `dcor_depot.tests` instead of
+# `ckanext.dcor_depot.tests`.
+consider_namespace_packages = true
